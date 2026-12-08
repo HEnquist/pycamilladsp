@@ -4,16 +4,16 @@ As the name suggests, pyCamillaDSP is a Python library. It is installed using th
 
 ## Dependencies
 
-pyCamillaDSP only requires the `websocket-client` library.
-The package is named slightly differently in different distributions:
+pyCamillaDSP requires the `websocket-client` and `PyYAML` libraries.
+The packages are named slightly differently in different distributions:
 
-| Distribution       | Package name             |
-|--------------------|--------------------------|
-| Fedora             | python3-websocket-client |
-| Debian/Raspbian    | python3-websocket        |
-| Arch               | python-websocket-client  |
-| pypi.org (pip)     | websocket_client         |
-| conda              | websocket_client         |
+| Distribution       | websocket-client         | PyYAML         |
+|--------------------|--------------------------|----------------|
+| Fedora             | python3-websocket-client | python3-pyyaml |
+| Debian/Raspbian    | python3-websocket        | python3-yaml   |
+| Arch               | python-websocket-client  | python-yaml    |
+| pypi.org (pip)     | websocket_client         | PyYAML         |
+| conda              | websocket_client         | pyyaml         |
 
 
 ## About Python environments
@@ -58,10 +58,10 @@ The command for that is:
 > conda activate camilladsp
 ```
 
-Now install the websocket-client library:
+Now install the websocket-client and PyYAML libraries:
 
 ```console
-> conda install websocket_client
+> conda install websocket_client pyyaml
 ```
 
 Finally install pyCamillaDSP with pip, see [Installing](#installing)).
@@ -116,7 +116,7 @@ Linux normally comes with Python preinstalled, while Windows does not.
 MacOS is somewhere in between in that it comes with a limited Python installation.
 
 ### Linux
-Most linux distributions have the required Python 3.6 or newer installed by default.
+Most linux distributions have the required Python 3.10 or newer installed by default.
 Use the normal package manager to install python if required,
 and then create a [virtual environment](#venv) for pyCamillaDSP.
 
@@ -128,7 +128,7 @@ Use Anaconda, miniconda, or miniforge. See [Conda](#conda).
 ### macOS
 On macOS use either [conda](#conda), or Homebrew optionally with a [virtual environment](#venv). 
 
-For Homebrew, install Python with `brew install python`, after which you can install the needed packages with pip, `pip3 install websocket_client`.
+For Homebrew, install Python with `brew install python`, after which you can install the needed packages with pip, `pip3 install websocket_client pyyaml`.
 
 ## Installing
 Once a suitable environment has been set up, use `pip` to install pyCamillaDSP.
@@ -154,7 +154,7 @@ pip install git+https://github.com/HEnquist/pycamilladsp.git@v2.0.0
 
 ### Install from downloaded files
 Download the library, either by `git clone` or by downloading a zip file of the code.
-Then unpack the files, go to the folder containing the `setup.py` file and run: 
+Then unpack the files, go to the folder containing the `pyproject.toml` file and run: 
 ```console
 pip install .
 ```
