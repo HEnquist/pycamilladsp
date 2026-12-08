@@ -274,6 +274,11 @@ def test_get_spectrum(cdsp):
     assert len(spectrum["magnitudes"]) == SPECTRUM["n_bins"]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="CamillaDSP still treats the subscription as active right after the final event, "
+    "https://github.com/HEnquist/camilladsp/issues/599",
+)
 def test_spectrum_subscription_ends_when_processing_stops(cdsp_waiting):
     client = cdsp_waiting.client
     with pytest.raises(ProcessingNotRunningError):
