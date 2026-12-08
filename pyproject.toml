@@ -25,7 +25,7 @@ version = {attr = "camilladsp.versions.VERSION"}
 
 [project.optional-dependencies]
 dev = ["black >= 24.0.0", "pylint >= 2.17", "mypy >= 1.0", "types-PyYAML", "pytest >= 7.0", "jsonschema >= 4.18"]
-docs = ["mkdocs", "mkdocs-material", "mkdocstrings[python]"]
+docs = ["mkdocs < 2","mkdocs-material", "mkdocstrings[python]"]
 
 [tool.pylint.design]
 max-args = 8
