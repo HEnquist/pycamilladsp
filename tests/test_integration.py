@@ -16,11 +16,20 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 
 import pytest
 import yaml
 
-from camilladsp import CamillaClient, ConfigValidationError, ProcessingState
+from camilladsp import (
+    CamillaClient,
+    ConfigValidationError,
+    InvalidRequestError,
+    ProcessingNotRunningError,
+    ProcessingState,
+    ProcessingStoppedError,
+    StopReason,
+)
 
 SAMPLERATE = 44100
 CHUNKSIZE = 1024
@@ -43,6 +52,8 @@ CONFIG = {
     },
     "pipeline": [],
 }
+
+SPECTRUM = {"side": "capture", "min_freq": 20.0, "max_freq": 20000.0, "n_bins": 10}
 
 # How long to wait for CamillaDSP to start, to change state, or to send events.
 TIMEOUT = 10.0
@@ -100,6 +111,7 @@ class Server:
 
     def __init__(self, process, port):
         self.process = process
+        self.port = port
         self.client = CamillaClient("127.0.0.1", port)
 
     def connect(self):
@@ -114,43 +126,69 @@ class Server:
                 assert time.monotonic() < deadline, "CamillaDSP did not start"
                 time.sleep(0.05)
 
+    def new_client(self):
+        """Connect a second client, for a subscription that blocks the first one."""
+        client = CamillaClient("127.0.0.1", self.port)
+        client.connect()
+        return client
 
-@pytest.fixture
-def cdsp(tmp_path):
-    """Start CamillaDSP, and wait until it is processing."""
+
+@contextmanager
+def run_cdsp(tmp_path, wait):
+    """
+    Start CamillaDSP, with the config file, or in wait mode without a config.
+    Without wait mode, CamillaDSP exits when processing stops.
+    """
     binary = os.environ.get("CAMILLADSP_BIN")
     if not binary:
         pytest.skip("CAMILLADSP_BIN is not set")
-    config_path = tmp_path / "config.yml"
-    config_path.write_text(yaml.dump(CONFIG))
     port = free_port()
-    process = subprocess.Popen(
-        [binary, "-p", str(port), str(config_path)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-    )
+    args = [binary, "-p", str(port)]
+    if wait:
+        args.append("-w")
+    else:
+        config_path = tmp_path / "config.yml"
+        config_path.write_text(yaml.dump(CONFIG))
+        args.append(str(config_path))
+    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     stop = threading.Event()
     feeder = threading.Thread(target=feed_silence, args=(process.stdin, stop))
     feeder.start()
     server = Server(process, port)
     try:
         server.connect()
-        wait_for(server.client.general.state, ProcessingState.RUNNING)
         yield server
     finally:
         server.client.disconnect()
         stop.set()
-        feeder.join()
-        # The end of stdin ends the capture, and CamillaDSP then exits by itself.
-        try:
-            process.stdin.close()
-        except BrokenPipeError:
-            pass
+        # While processing is stopped nothing reads stdin, so the feeder can be
+        # blocked in a write. Ending the process first gets it out of there.
+        process.terminate()
         try:
             process.wait(timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        feeder.join()
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
+
+
+@pytest.fixture
+def cdsp(tmp_path):
+    """Start CamillaDSP, and wait until it is processing."""
+    with run_cdsp(tmp_path, wait=False) as server:
+        wait_for(server.client.general.state, ProcessingState.RUNNING)
+        yield server
+
+
+@pytest.fixture
+def cdsp_waiting(tmp_path):
+    """Start CamillaDSP in wait mode, where it waits for a config."""
+    with run_cdsp(tmp_path, wait=True) as server:
+        yield server
 
 
 def test_connect(cdsp):
@@ -204,6 +242,93 @@ def test_subscription(cdsp):
     assert all(len(event["rms"]) == CHANNELS for event in events)
     # The subscription is stopped, so the connection accepts commands again.
     assert cdsp.client.general.state() == ProcessingState.RUNNING
+
+
+def test_stop_subscription_with_events_in_flight(cdsp):
+    """
+    The events for the two sides are sent together, so stopping on the first one
+    leaves the other one on its way, ahead of the reply to `StopSubscription`.
+    """
+    for _ in range(20):
+        thread, errors = start_thread(
+            lambda: cdsp.client.levels.subscribe_signal_levels(lambda _event: False)
+        )
+        thread.join(TIMEOUT)
+        assert not thread.is_alive(), "the subscription did not end"
+        assert not errors
+        assert cdsp.client.is_connected()
+
+
+def test_get_spectrum(cdsp):
+    # CamillaDSP starts collecting audio for the spectrum at the first request,
+    # so the requests fail until it has enough.
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        try:
+            spectrum = cdsp.client.spectrum.get_spectrum(**SPECTRUM)
+            break
+        except InvalidRequestError:
+            assert time.monotonic() < deadline, "the spectrum never got enough data"
+            time.sleep(0.1)
+    assert len(spectrum["frequencies"]) == SPECTRUM["n_bins"]
+    assert len(spectrum["magnitudes"]) == SPECTRUM["n_bins"]
+
+
+def test_spectrum_subscription_ends_when_processing_stops(cdsp_waiting):
+    client = cdsp_waiting.client
+    with pytest.raises(ProcessingNotRunningError):
+        client.spectrum.subscribe_spectrum(lambda _event: False, **SPECTRUM)
+    client.config.set_active(CONFIG)
+    wait_for(client.general.state, ProcessingState.RUNNING)
+
+    watcher = cdsp_waiting.new_client()
+    subscribed = threading.Event()
+
+    def callback(_event):
+        subscribed.set()
+        return True
+
+    thread, errors = start_thread(
+        lambda: watcher.spectrum.subscribe_spectrum(callback, **SPECTRUM)
+    )
+    assert subscribed.wait(TIMEOUT), "no events arrived"
+    client.general.stop()
+    thread.join(TIMEOUT)
+    assert not thread.is_alive(), "the subscription did not end"
+    assert len(errors) == 1 and isinstance(errors[0], ProcessingStoppedError)
+    # CamillaDSP ended the subscription itself, so the connection accepts commands again.
+    assert watcher.general.state() == ProcessingState.INACTIVE
+    watcher.disconnect()
+
+
+def test_state_changes(cdsp_waiting):
+    client = cdsp_waiting.client
+    assert client.general.state() == ProcessingState.INACTIVE
+
+    watcher = cdsp_waiting.new_client()
+    events = []
+
+    def callback(event):
+        events.append(event)
+        return event["state"] != "Inactive"
+
+    thread, errors = start_thread(lambda: watcher.general.subscribe_state(callback))
+    # There is no event for the current state, so nothing shows when the subscription
+    # is in place. Give CamillaDSP time to handle the command before changing state.
+    time.sleep(0.5)
+    client.config.set_active(CONFIG)
+    wait_for(client.general.state, ProcessingState.RUNNING)
+    client.general.stop()
+    thread.join(TIMEOUT)
+    assert not thread.is_alive(), "the subscription did not end"
+    assert not errors
+    # A quick transition can be left out, so Starting is not always there.
+    states = [event["state"] for event in events]
+    assert "Running" in states
+    assert states[-1] == "Inactive"
+    assert "stop_reason" in events[-1]
+    assert client.general.stop_reason() == StopReason.NONE
+    watcher.disconnect()
 
 
 def test_server_goes_away_during_subscription(cdsp):
