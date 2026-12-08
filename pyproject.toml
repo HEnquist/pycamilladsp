@@ -12,7 +12,7 @@ authors = [
 ]
 description = "Python library for communicating with CamillaDSP"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
     "PyYAML >= 6.0",
     "websocket_client >= 1.6"
