@@ -12,7 +12,7 @@ authors = [
 ]
 description = "Python library for communicating with CamillaDSP"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
     "PyYAML >= 6.0",
     "websocket_client >= 1.6"
@@ -24,6 +24,10 @@ license = {file = "LICENSE.txt"}
 version = {attr = "camilladsp.versions.VERSION"}
 
 [project.optional-dependencies]
-dev = ["black >= 24.0.0", "pylint >= 2.17", "mypy >= 1.0", "pytest >= 7.0"]
-docs = ["mkdocs", "mkdocs-material", "mkdocstrings[python]"]
+dev = ["black >= 24.0.0", "pylint >= 2.17", "mypy >= 1.0", "types-PyYAML", "pytest >= 7.0", "jsonschema >= 4.18"]
+docs = ["mkdocs < 2","mkdocs-material", "mkdocstrings[python]"]
+
+[tool.pylint.design]
+max-args = 8
+max-positional-arguments = 8
 
