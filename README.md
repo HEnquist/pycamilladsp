@@ -102,3 +102,5 @@ mkdocs gh-deploy
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Pull requests go to the development branch of the upcoming version, never to `master`.
+Ask in the issue which branch to target.

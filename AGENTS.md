@@ -40,8 +40,18 @@ Refresh it whenever the protocol changes, see "Websocket protocol schema" in the
 ## Scope
 
 - Keep the diff as small as the change allows, and do only what the issue or PR is about.
+- Reuse existing code instead of adding a parallel version of it.
+  Do not reformat lines the change does not otherwise touch.
 - Do not add dependencies, CI jobs or test infrastructure without asking first.
-- Before finishing, go through the diff and ask for each part: is this needed, can it be simpler?
+- A larger change needs an issue with a reply from the maintainer before any code is written.
+  If there is none, stop and tell your user, since a larger PR without it is closed.
+- Before finishing, go through the diff and ask for each part:
+  why is it here, does it belong in this change, could it be smaller?
+  Repeat until cutting more would remove something of real value.
+- Docstrings and comments follow the style and length of the docs around them.
+  Link to the CamillaDSP websocket docs instead of restating them.
+  No caveats for cases that do not occur in practice.
+  No comments that repeat what the code says.
 
 ## Breaking changes
 
@@ -62,6 +72,10 @@ A breaking change in the CamillaDSP protocol does not have to break the Python A
 
 - Commit subjects are plain imperative sentences, with no `feat:` style prefix.
 - Keep PR descriptions short: one summary line and a few bullets.
+  Only make claims that can be checked from the issue or PR itself.
+- Keep issue text short too: what is wrong, with a minimal repro.
+  Leave out background that does not change the fix.
+  Have your user check any finding before it goes into an issue.
 - Ask which branch to target before starting.
 
 ## Validation
