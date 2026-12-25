@@ -138,6 +138,9 @@ class _CamillaWS:
             return
         try:
             rawrepl = self._send_and_receive(self._make_query("StopSubscription"))
+            # Events sent before CamillaDSP got the command arrive ahead of the reply.
+            while self._parse_reply(rawrepl)["reply"] != "StopSubscription":
+                rawrepl = self._receive_message()
             self._handle_reply("StopSubscription", rawrepl)
         except (CamillaError, IOError):
             self._ws = None

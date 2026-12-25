@@ -678,6 +678,41 @@ def test_subscribe_events(camilla_mockws):
     ]
 
 
+def test_stop_subscription_skips_events_in_flight(camilla_mockws):
+    """Events sent before CamillaDSP got `StopSubscription` arrive ahead of the reply."""
+    camilla_mockws.connect()
+    event = reply(
+        "SignalLevelsEvent",
+        result="Ok",
+        value={"side": "capture", "rms": [-58.1, -57.6], "peak": [-39.4, -38.9]},
+    )
+    replies = iter(
+        [
+            reply("SubscribeSignalLevels", result="Ok"),
+            event,
+            event,
+            reply("StopSubscription", result="Ok"),
+        ]
+    )
+    camilla_mockws.mockconnection.recv = MagicMock(side_effect=lambda: next(replies))
+
+    events = []
+
+    def on_event(event_data):
+        events.append(event_data)
+        return False
+
+    camilla_mockws.subscribe_events(
+        command="SubscribeSignalLevels",
+        event_name="SignalLevelsEvent",
+        callback=on_event,
+        value="capture",
+    )
+
+    assert len(events) == 1
+    assert camilla_mockws.is_connected()
+
+
 def test_subscribe_vu_events(camilla_mockws):
     camilla_mockws.connect()
     sent = []

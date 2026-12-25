@@ -2,6 +2,11 @@ name: pyCamillaDSP
 
 on: [push]
 
+env:
+  # The CamillaDSP release that the integration tests run against,
+  # and whose websocket schema tests/websocket_schema.json must be a copy of.
+  CAMILLADSP_VERSION: v5.0.0-beta.3
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +24,16 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install ".[dev]"
+    - name: Compare the protocol schema with CamillaDSP
+      run: |
+        curl -fsSL "https://raw.githubusercontent.com/HEnquist/camilladsp/$CAMILLADSP_VERSION/docs/websocket_schema.json" \
+          | diff - tests/websocket_schema.json
+    - name: Download CamillaDSP
+      run: |
+        curl -fsSL "https://github.com/HEnquist/camilladsp/releases/download/$CAMILLADSP_VERSION/camilladsp-linux-amd64.tar.gz" \
+          | tar -xz -C "$RUNNER_TEMP"
+        "$RUNNER_TEMP/camilladsp" --version
+        echo "CAMILLADSP_BIN=$RUNNER_TEMP/camilladsp" >> "$GITHUB_ENV"
     - name: Test with pytest
       run: |
         pip install pytest
